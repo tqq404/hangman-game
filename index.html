@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hangman</title>
+<style>
+  :root {
+    --bg: #f4f6f8;
+    --card: #ffffff;
+    --ink: #1f2933;
+    --muted: #6b7785;
+    --accent: #3d6ff2;
+    --accent-ink: #ffffff;
+    --danger: #e0563f;
+    --ok: #2fa96b;
+    --key-bg: #eef1f5;
+    --key-border: #d7dee7;
+    --line: #cfd8e3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14181f;
+      --card: #1d232c;
+      --ink: #e7ebf0;
+      --muted: #97a3b0;
+      --accent: #5c8bff;
+      --accent-ink: #0b0f14;
+      --danger: #ff7a63;
+      --ok: #52c98a;
+      --key-bg: #262e39;
+      --key-border: #333d4a;
+      --line: #313b47;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    padding: 24px;
+  }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 28px 32px 32px;
+    width: 100%;
+    max-width: 560px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 26px;
+    text-align: center;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+  .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+  svg#gallows { flex-shrink: 0; }
+  .info { flex: 1; min-width: 220px; }
+  .word {
+    font-size: 34px;
+    letter-spacing: 8px;
+    font-weight: 700;
+    text-align: center;
+    margin: 4px 0 12px;
+    word-break: break-all;
+    min-height: 44px;
+  }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .message {
+    text-align: center;
+    min-height: 24px;
+    font-weight: 600;
+    margin: 10px 0 4px;
+  }
+  .message.win { color: var(--ok); }
+  .message.lose { color: var(--danger); }
+  .hint {
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+    min-height: 18px;
+    margin-bottom: 6px;
+    font-style: italic;
+  }
+  .keyboard {
+    display: grid;
+    grid-template-columns: repeat(9, 1fr);
+    gap: 6px;
+    margin-top: 18px;
+  }
+  .key {
+    padding: 10px 0;
+    border-radius: 8px;
+    border: 1px solid var(--key-border);
+    background: var(--key-bg);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.05s ease, opacity 0.15s ease;
+  }
+  .key:hover:not(:disabled) { border-color: var(--accent); }
+  .key:active:not(:disabled) { transform: scale(0.94); }
+  .key:disabled { opacity: 0.35; cursor: default; }
+  .key.correct { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .key.wrong { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .btn {
+    flex: 1;
+    padding: 12px 0;
+    border-radius: 10px;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.secondary { background: var(--key-bg); color: var(--ink); border: 1px solid var(--key-border); }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .loading { text-align: center; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  @media (max-width: 420px) {
+    .keyboard { grid-template-columns: repeat(7, 1fr); }
+    .word { font-size: 26px; letter-spacing: 5px; }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Hangman</h1>
+    <div class="subtitle" id="sourceLabel">Words fetched live from a free online word API</div>
+
+    <div class="stage">
+      <svg id="gallows" width="140" height="160" viewBox="0 0 140 160">
+        <line x1="10" y1="150" x2="110" y2="150" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>
+        <line x1="30" y1="150" x2="30" y2="15" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>
+        <line x1="30" y1="15" x2="90" y2="15" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>
+        <line x1="90" y1="15" x2="90" y2="32" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>
+        <circle id="p-head" cx="90" cy="45" r="13" fill="none" stroke="var(--ink)" stroke-width="4" visibility="hidden"/>
+        <line id="p-body" x1="90" y1="58" x2="90" y2="100" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" visibility="hidden"/>
+        <line id="p-arm-l" x1="90" y1="68" x2="70" y2="90" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" visibility="hidden"/>
+        <line id="p-arm-r" x1="90" y1="68" x2="110" y2="90" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" visibility="hidden"/>
+        <line id="p-leg-l" x1="90" y1="100" x2="72" y2="130" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" visibility="hidden"/>
+        <line id="p-leg-r" x1="90" y1="100" x2="108" y2="130" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" visibility="hidden"/>
+      </svg>
+
+      <div class="info">
+        <div class="word" id="wordDisplay">&nbsp;</div>
+        <div class="meta">
+          <span id="triesLeft">Tries left: 6</span>
+          <span id="wrongLetters"></span>
+        </div>
+        <div class="message" id="message"></div>
+        <div class="hint" id="hintText"></div>
+      </div>
+    </div>
+
+    <div class="keyboard" id="keyboard"></div>
+
+    <div class="controls">
+      <button class="btn secondary" id="hintBtn">Get Hint (from dictionary)</button>
+      <button class="btn primary" id="newGameBtn">New Word</button>
+    </div>
+    <div class="loading" id="loadingLabel"></div>
+  </div>
+
+<script>
+const WORDLIST_URL = "https://cdn.jsdelivr.net/gh/first20hours/google-10000-english@master/google-10000-english-no-swears.txt";
+const DICT_API = "https://api.dictionaryapi.dev/api/v2/entries/en/";
+const MAX_WRONG = 6;
+
+// Small offline fallback list, used only if the online word list is unreachable.
+const FALLBACK_WORDS = ["planet","guitar","forest","bridge","dolphin","garden","window","pencil","castle","rocket","yellow","jungle","market","puzzle","silver","travel","winter","camera","turtle","engine"];
+
+let cachedWordList = null;
+
+const PART_IDS = ["p-head","p-body","p-arm-l","p-arm-r","p-leg-l","p-leg-r"];
+
+let secretWord = "";
+let guessed = new Set();
+let wrongCount = 0;
+let gameOver = false;
+let hintUsed = false;
+
+const wordDisplay = document.getElementById("wordDisplay");
+const triesLeftEl = document.getElementById("triesLeft");
+const wrongLettersEl = document.getElementById("wrongLetters");
+const messageEl = document.getElementById("message");
+const hintTextEl = document.getElementById("hintText");
+const keyboardEl = document.getElementById("keyboard");
+const hintBtn = document.getElementById("hintBtn");
+const newGameBtn = document.getElementById("newGameBtn");
+const loadingLabel = document.getElementById("loadingLabel");
+const sourceLabel = document.getElementById("sourceLabel");
+
+function buildKeyboard() {
+  keyboardEl.innerHTML = "";
+  for (let i = 65; i <= 90; i++) {
+    const letter = String.fromCharCode(i);
+    const btn = document.createElement("button");
+    btn.className = "key";
+    btn.textContent = letter;
+    btn.dataset.letter = letter.toLowerCase();
+    btn.addEventListener("click", () => guessLetter(letter.toLowerCase()));
+    keyboardEl.appendChild(btn);
+  }
+}
+
+async function loadWordList() {
+  if (cachedWordList) return cachedWordList;
+  const res = await fetch(WORDLIST_URL);
+  if (!res.ok) throw new Error("bad response");
+  const text = await res.text();
+  cachedWordList = text
+    .split("\n")
+    .map(w => w.trim().toLowerCase())
+    .filter(w => /^[a-z]+$/.test(w) && w.length >= 4 && w.length <= 10);
+  return cachedWordList;
+}
+
+async function fetchRandomWord() {
+  try {
+    const words = await loadWordList();
+    if (words.length) {
+      sourceLabel.textContent = "Word pulled from a free online English word list";
+      return words[Math.floor(Math.random() * words.length)];
+    }
+  } catch (e) {
+    // fall through to offline list
+  }
+  sourceLabel.textContent = "Online word list unavailable — using offline word list";
+  return FALLBACK_WORDS[Math.floor(Math.random() * FALLBACK_WORDS.length)];
+}
+
+async function fetchHint(word) {
+  try {
+    const res = await fetch(DICT_API + encodeURIComponent(word));
+    if (!res.ok) throw new Error("no definition");
+    const data = await res.json();
+    const meanings = data[0]?.meanings || [];
+    for (const m of meanings) {
+      const def = m.definitions?.[0]?.definition;
+      if (def) {
+        const redacted = def.replace(new RegExp(word, "gi"), "_____");
+        return `(${m.partOfSpeech}) ${redacted}`;
+      }
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function renderWord() {
+  wordDisplay.textContent = secretWord
+    .split("")
+    .map(ch => (guessed.has(ch) ? ch : "_"))
+    .join(" ");
+}
+
+function renderPartsAndStatus() {
+  PART_IDS.forEach((id, idx) => {
+    document.getElementById(id).setAttribute("visibility", idx < wrongCount ? "visible" : "hidden");
+  });
+  triesLeftEl.textContent = `Tries left: ${MAX_WRONG - wrongCount}`;
+  const wrong = [...guessed].filter(l => !secretWord.includes(l)).sort();
+  wrongLettersEl.textContent = wrong.length ? `Wrong: ${wrong.join(", ").toUpperCase()}` : "";
+}
+
+function setKeyState(letter, state) {
+  const btn = keyboardEl.querySelector(`[data-letter="${letter}"]`);
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add(state);
+  }
+}
+
+function endGame(won) {
+  gameOver = true;
+  keyboardEl.querySelectorAll(".key").forEach(k => (k.disabled = true));
+  hintBtn.disabled = true;
+  if (won) {
+    messageEl.textContent = "You win! 🎉";
+    messageEl.className = "message win";
+  } else {
+    messageEl.textContent = `You lose! The word was "${secretWord}"`;
+    messageEl.className = "message lose";
+    wordDisplay.textContent = secretWord.split("").join(" ");
+  }
+}
+
+function guessLetter(letter) {
+  if (gameOver || guessed.has(letter)) return;
+  guessed.add(letter);
+  if (secretWord.includes(letter)) {
+    setKeyState(letter, "correct");
+  } else {
+    setKeyState(letter, "wrong");
+    wrongCount++;
+  }
+  renderWord();
+  renderPartsAndStatus();
+
+  if (secretWord.split("").every(ch => guessed.has(ch))) {
+    endGame(true);
+  } else if (wrongCount >= MAX_WRONG) {
+    endGame(false);
+  }
+}
+
+async function startNewGame() {
+  gameOver = true; // block input while loading
+  guessed = new Set();
+  wrongCount = 0;
+  hintUsed = false;
+  messageEl.textContent = "";
+  messageEl.className = "message";
+  hintTextEl.textContent = "";
+  wordDisplay.textContent = " ";
+  loadingLabel.textContent = "Fetching a word...";
+  newGameBtn.disabled = true;
+  hintBtn.disabled = false;
+  buildKeyboard();
+  keyboardEl.querySelectorAll(".key").forEach(k => (k.disabled = true));
+
+  secretWord = await fetchRandomWord();
+
+  loadingLabel.textContent = "";
+  newGameBtn.disabled = false;
+  keyboardEl.querySelectorAll(".key").forEach(k => (k.disabled = false));
+  gameOver = false;
+  renderWord();
+  renderPartsAndStatus();
+}
+
+hintBtn.addEventListener("click", async () => {
+  if (gameOver || hintUsed) return;
+  hintUsed = true;
+  hintBtn.disabled = true;
+  hintTextEl.textContent = "Looking up a hint...";
+  const hint = await fetchHint(secretWord);
+  hintTextEl.textContent = hint ? `Hint: ${hint}` : "No dictionary hint found for this word.";
+});
+
+newGameBtn.addEventListener("click", startNewGame);
+
+document.addEventListener("keydown", (e) => {
+  const letter = e.key.toLowerCase();
+  if (letter.length === 1 && letter >= "a" && letter <= "z") {
+    guessLetter(letter);
+  }
+});
+
+buildKeyboard();
+startNewGame();
+</script>
+</body>
+</html>
